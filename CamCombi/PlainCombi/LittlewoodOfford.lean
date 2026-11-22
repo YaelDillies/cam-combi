@@ -28,7 +28,7 @@ lemma exists_littlewood_offord_partition [DecidableEq ι] (hr : 0 < r) (hf : ∀
         (𝒜 : Set (Finset ι)).Pairwise fun u v ↦ r ≤ dist (∑ i ∈ u, f i) (∑ i ∈ v, f i) := by
   classical
   induction s using Finset.induction with
-  | empty => exact ⟨Finpartition.indiscrete <| singleton_ne_empty _, by simp⟩
+  | empty => exact ⟨.indiscrete (a := {∅}) <| by simp, by simp⟩
   | insert i s hi ih =>
   obtain ⟨P, hP, hs, hPr⟩ := ih fun j hj ↦ hf _ <| mem_insert_of_mem hj
   clear ih
