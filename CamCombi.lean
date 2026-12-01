@@ -12,6 +12,7 @@ public import CamCombi.GrowthInGroups.Lecture4
 public import CamCombi.Mathlib.Combinatorics.Additive.ApproximateSubgroup
 public import CamCombi.Mathlib.Combinatorics.SetFamily.LYM
 public import CamCombi.Mathlib.Combinatorics.SimpleGraph.Density
+public import CamCombi.PlainCombi.IntersectingFamilies
 public import CamCombi.PlainCombi.LittlewoodOfford
 public import CamCombi.PlainCombi.OrderShatter
 public import CamCombi.PlainCombi.ProbLYM
