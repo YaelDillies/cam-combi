@@ -200,8 +200,226 @@ the graphs $$G[A]$$ and $$G[B]$$ are of even degree.
 -- vertices
 lemma q12 [DecidableEq α] (G : SimpleGraph α) [DecidableRel G.Adj] (s : Finset α) :
     ∃ u v, Disjoint u v ∧ u ∪ v = s ∧
-      (∀ a ∈ u, Even #{b ∈ u | G.Adj a b}) ∧ ∀ a ∈ v, Even #{b ∈ v | G.Adj a b} :=
-  sorry
+      (∀ a ∈ u, Even #{b ∈ u | G.Adj a b}) ∧ ∀ a ∈ v, Even #{b ∈ v | G.Adj a b} := by
+  have heven_of_card : ∀ t : Finset α, Even t.card → Even #t := by
+    rintro t ⟨m, hm⟩
+    refine ⟨m, ?_⟩
+    rw [Cardinal.mk_coe_finset]
+    exact_mod_cast hm
+  suffices ∀ n (G : SimpleGraph α) [DecidableRel G.Adj] (s : Finset α), s.card = n →
+      ∃ u v, Disjoint u v ∧ u ∪ v = s ∧
+        (∀ a ∈ u, Even ({b ∈ u | G.Adj a b}).card) ∧
+        ∀ a ∈ v, Even ({b ∈ v | G.Adj a b}).card by
+    obtain ⟨u, v, hdisj, hunion, hu, hv⟩ := this s.card G s rfl
+    exact ⟨u, v, hdisj, hunion, fun a ha ↦ heven_of_card _ (hu a ha),
+      fun a ha ↦ heven_of_card _ (hv a ha)⟩
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro G _ s hs
+    by_cases heven : ∀ a ∈ s, Even ({b ∈ s | G.Adj a b}).card
+    · exact ⟨s, ∅, Finset.disjoint_empty_right s, Finset.union_empty s, heven, by simp⟩
+    push Not at heven
+    obtain ⟨x, hx, hodd⟩ := heven
+    let N : Finset α := {b ∈ s | G.Adj x b}
+    have hN_sub : N ⊆ s := Finset.filter_subset _ _
+    have hx_not_N : x ∉ N := by simp [N]
+    let s' : Finset α := s.erase x
+    have hs'_card : s'.card < n := by
+      rw [← hs]
+      exact Finset.card_erase_lt_of_mem hx
+    have hN_sub' : N ⊆ s' := Finset.subset_erase.mpr ⟨hN_sub, hx_not_N⟩
+    let G' : SimpleGraph α :=
+      { Adj a b := a ≠ b ∧ if a ∈ N ∧ b ∈ N then ¬G.Adj a b else G.Adj a b
+        symm := ⟨fun a b hab ↦ by
+          refine ⟨hab.1.symm, ?_⟩
+          by_cases h : a ∈ N ∧ b ∈ N
+          · have h' : b ∈ N ∧ a ∈ N := ⟨h.2, h.1⟩
+            simp only [h] at hab
+            simp only [h']
+            exact fun hba ↦ hab.2 hba.symm
+          · have h' : ¬(b ∈ N ∧ a ∈ N) := fun ⟨hb, ha⟩ ↦ h ⟨ha, hb⟩
+            simp only [h, ↓reduceIte] at hab
+            simp only [h', ↓reduceIte]
+            exact hab.2.symm⟩
+        loopless := ⟨fun a h ↦ h.1 rfl⟩ }
+    let _ : DecidableRel G'.Adj := fun a b ↦ inferInstanceAs (Decidable (a ≠ b ∧ _))
+    obtain ⟨u', v', hdisj', hunion', hu', hv'⟩ := ih s'.card hs'_card G' s' rfl
+    have hN_split : N.card = (u' ∩ N).card + (v' ∩ N).card := by
+      rw [← Finset.card_union_of_disjoint
+        (hdisj'.mono Finset.inter_subset_left Finset.inter_subset_left)]
+      congr 1
+      ext a
+      simp only [Finset.mem_union, Finset.mem_inter]
+      constructor
+      · intro ha
+        have ha' : a ∈ u' ∪ v' := hunion'.symm ▸ hN_sub' ha
+        rcases Finset.mem_union.mp ha' with hau | hav
+        · exact Or.inl ⟨hau, ha⟩
+        · exact Or.inr ⟨hav, ha⟩
+      · rintro (⟨_, ha⟩ | ⟨_, ha⟩) <;> exact ha
+    have hdeg_rel : ∀ (w : Finset α) (a : α), a ∈ w →
+        (a ∉ N → ({b ∈ w | G.Adj a b}).card = ({b ∈ w | G'.Adj a b}).card) ∧
+        (a ∈ N → ({b ∈ w | G.Adj a b}).card + ({b ∈ w | G'.Adj a b}).card =
+          2 * ({b ∈ w \ N | G.Adj a b}).card + ((w ∩ N).card - 1)) := by
+      intro w a haw
+      constructor
+      · intro haN
+        congr 1
+        ext b
+        simp only [Finset.mem_filter, G', haN, false_and, ↓reduceIte]
+        exact ⟨fun ⟨hb, hab⟩ ↦ ⟨hb, G.ne_of_adj hab, hab⟩, fun ⟨hb, _, hab⟩ ↦ ⟨hb, hab⟩⟩
+      · intro haN
+        have hpart : ∀ (p : α → Prop) [DecidablePred p],
+            (∀ b, p b → b ≠ a) →
+            ({b ∈ w | p b}).card = ({b ∈ w \ N | p b}).card +
+              ({b ∈ (w ∩ N).erase a | p b}).card := by
+          intro p _ hne
+          rw [← Finset.card_union_of_disjoint]
+          · congr 1
+            ext b
+            simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_erase,
+              Finset.mem_inter]
+            constructor
+            · intro ⟨hbw, hpb⟩
+              by_cases hbN : b ∈ N
+              · exact Or.inr ⟨⟨hne b hpb, hbw, hbN⟩, hpb⟩
+              · exact Or.inl ⟨⟨hbw, hbN⟩, hpb⟩
+            · rintro (⟨⟨hbw, _⟩, hpb⟩ | ⟨⟨_, hbw, _⟩, hpb⟩)
+              · exact ⟨hbw, hpb⟩
+              · exact ⟨hbw, hpb⟩
+          · rw [Finset.disjoint_left]
+            intro b hb₁ hb₂
+            simp only [Finset.mem_filter, Finset.mem_sdiff, Finset.mem_erase, Finset.mem_inter]
+              at hb₁ hb₂
+            exact hb₁.1.2 hb₂.1.2.2
+        have hG := hpart (G.Adj a) (fun b hab ↦ (G.ne_of_adj hab).symm)
+        have hG' := hpart (G'.Adj a) (fun b hab ↦ hab.1.symm)
+        have hsdiff : {b ∈ w \ N | G'.Adj a b} = {b ∈ w \ N | G.Adj a b} := by
+          ext b
+          simp only [Finset.mem_filter, Finset.mem_sdiff, G']
+          constructor
+          · rintro ⟨⟨hbw, hbN⟩, _, hab⟩
+            simp only [hbN, and_false, ↓reduceIte] at hab
+            exact ⟨⟨hbw, hbN⟩, hab⟩
+          · rintro ⟨⟨hbw, hbN⟩, hab⟩
+            refine ⟨⟨hbw, hbN⟩, G.ne_of_adj hab, ?_⟩
+            simp only [hbN, and_false, ↓reduceIte]
+            exact hab
+        have hinter : {b ∈ (w ∩ N).erase a | G'.Adj a b} =
+            {b ∈ (w ∩ N).erase a | ¬G.Adj a b} := by
+          ext b
+          simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_inter, G']
+          constructor
+          · rintro ⟨⟨hba, hbw, hbN⟩, _, hab⟩
+            simp only [haN, hbN, and_self, ↓reduceIte] at hab
+            exact ⟨⟨hba, hbw, hbN⟩, hab⟩
+          · rintro ⟨⟨hba, hbw, hbN⟩, hab⟩
+            refine ⟨⟨hba, hbw, hbN⟩, hba.symm, ?_⟩
+            simp only [haN, hbN, and_self, ↓reduceIte]
+            exact hab
+        rw [hG, hG', hsdiff, hinter]
+        have hsum : ({b ∈ (w ∩ N).erase a | G.Adj a b}).card +
+            ({b ∈ (w ∩ N).erase a | ¬G.Adj a b}).card = ((w ∩ N).erase a).card := by
+          rw [← Finset.card_union_of_disjoint]
+          · congr 1
+            ext b
+            simp only [Finset.mem_union, Finset.mem_filter]
+            tauto
+          · rw [Finset.disjoint_left]
+            intro b hb₁ hb₂
+            exact (Finset.mem_filter.mp hb₂).2 (Finset.mem_filter.mp hb₁).2
+        have herase : ((w ∩ N).erase a).card = (w ∩ N).card - 1 :=
+          Finset.card_erase_of_mem (Finset.mem_inter.mpr ⟨haw, haN⟩)
+        omega
+    have hstep : ∀ (w₁ w₂ : Finset α),
+        Disjoint w₁ w₂ → w₁ ∪ w₂ = s' →
+        (∀ a ∈ w₁, Even ({b ∈ w₁ | G'.Adj a b}).card) →
+        (∀ a ∈ w₂, Even ({b ∈ w₂ | G'.Adj a b}).card) →
+        Even (w₁ ∩ N).card → Odd (w₂ ∩ N).card →
+        ∃ u v, Disjoint u v ∧ u ∪ v = s ∧
+          (∀ a ∈ u, Even ({b ∈ u | G.Adj a b}).card) ∧
+          ∀ a ∈ v, Even ({b ∈ v | G.Adj a b}).card := by
+      intro w₁ w₂ hdw hwu hw₁ hw₂ hw₁N hw₂N
+      have hx_not_s' : x ∉ s' := Finset.notMem_erase x s
+      have hx_not_w₁ : x ∉ w₁ := fun h ↦ hx_not_s' (hwu ▸ Finset.mem_union_left w₂ h)
+      have hx_not_w₂ : x ∉ w₂ := fun h ↦ hx_not_s' (hwu ▸ Finset.mem_union_right w₁ h)
+      have hw₁_sub : w₁ ⊆ s :=
+        (Finset.subset_union_left.trans hwu.subset).trans (Finset.erase_subset x s)
+      refine ⟨insert x w₁, w₂, Finset.disjoint_insert_left.mpr ⟨hx_not_w₂, hdw⟩, ?_, ?_, ?_⟩
+      · rw [Finset.insert_union, hwu, Finset.insert_erase hx]
+      · intro a ha
+        rcases Finset.mem_insert.mp ha with hax | haw₁
+        · rw [hax]
+          have heq : {b ∈ insert x w₁ | G.Adj x b} = w₁ ∩ N := by
+            ext b
+            simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_inter, N]
+            constructor
+            · rintro ⟨hbx | hbw₁, hxb⟩
+              · rw [hbx] at hxb
+                exact absurd hxb (G.loopless.irrefl x)
+              · exact ⟨hbw₁, hw₁_sub hbw₁, hxb⟩
+            · rintro ⟨hbw₁, _, hxb⟩
+              exact ⟨Or.inr hbw₁, hxb⟩
+          rw [heq]
+          exact hw₁N
+        · by_cases haN : a ∈ N
+          · have hax : G.Adj a x := (Finset.mem_filter.mp haN).2.symm
+            have heq : {b ∈ insert x w₁ | G.Adj a b} = insert x {b ∈ w₁ | G.Adj a b} := by
+              ext b
+              simp only [Finset.mem_filter, Finset.mem_insert]
+              constructor
+              · rintro ⟨rfl | hbw₁, hab⟩
+                · exact Or.inl rfl
+                · exact Or.inr ⟨hbw₁, hab⟩
+              · rintro (rfl | ⟨hbw₁, hab⟩)
+                · exact ⟨Or.inl rfl, hax⟩
+                · exact ⟨Or.inr hbw₁, hab⟩
+            have hx_not_f : x ∉ {b ∈ w₁ | G.Adj a b} := fun h ↦
+              hx_not_w₁ (Finset.mem_filter.mp h).1
+            rw [heq, Finset.card_insert_of_notMem hx_not_f]
+            have hrel := (hdeg_rel w₁ a haw₁).2 haN
+            have hpos : 1 ≤ (w₁ ∩ N).card :=
+              Finset.card_pos.mpr ⟨a, Finset.mem_inter.mpr ⟨haw₁, haN⟩⟩
+            obtain ⟨k₁, hk₁⟩ := hw₁ a haw₁
+            obtain ⟨k₂, hk₂⟩ := hw₁N
+            refine ⟨({b ∈ w₁ \ N | G.Adj a b}).card + k₂ - k₁, ?_⟩
+            omega
+          · have hnax : ¬G.Adj a x := fun h ↦
+              haN (Finset.mem_filter.mpr ⟨hw₁_sub haw₁, h.symm⟩)
+            have heq : {b ∈ insert x w₁ | G.Adj a b} = {b ∈ w₁ | G.Adj a b} := by
+              ext b
+              simp only [Finset.mem_filter, Finset.mem_insert]
+              constructor
+              · rintro ⟨rfl | hbw₁, hab⟩
+                · exact absurd hab hnax
+                · exact ⟨hbw₁, hab⟩
+              · rintro ⟨hbw₁, hab⟩
+                exact ⟨Or.inr hbw₁, hab⟩
+            rw [heq, (hdeg_rel w₁ a haw₁).1 haN]
+            exact hw₁ a haw₁
+      · intro a haw₂
+        by_cases haN : a ∈ N
+        · have hrel := (hdeg_rel w₂ a haw₂).2 haN
+          obtain ⟨k₁, hk₁⟩ := hw₂ a haw₂
+          obtain ⟨k₂, hk₂⟩ := hw₂N
+          refine ⟨({b ∈ w₂ \ N | G.Adj a b}).card + k₂ - k₁, ?_⟩
+          omega
+        · rw [(hdeg_rel w₂ a haw₂).1 haN]
+          exact hw₂ a haw₂
+    rcases Nat.even_or_odd (u' ∩ N).card with huN | huN
+    · have hvN : Odd (v' ∩ N).card := by
+        rw [hN_split] at hodd
+        obtain ⟨k₁, hk₁⟩ := huN
+        obtain ⟨k₂, hk₂⟩ := hodd
+        exact ⟨k₂ - k₁, by omega⟩
+      exact hstep u' v' hdisj' hunion' hu' hv' huN hvN
+    · have hvN : Even (v' ∩ N).card := by
+        rw [hN_split] at hodd
+        obtain ⟨k₁, hk₁⟩ := huN
+        obtain ⟨k₂, hk₂⟩ := hodd
+        exact ⟨k₂ - k₁, by omega⟩
+      exact hstep v' u' hdisj'.symm (Finset.union_comm u' v' ▸ hunion') hv' hu' hvN huN
 
 /-!
 ### Question 13
