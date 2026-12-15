@@ -7,6 +7,7 @@ module
 
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Combinatorics.KatonaCircle
+public import Mathlib.Order.Antichain
 
 /-!
 # The LYM inequality using probability theory
