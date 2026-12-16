@@ -215,9 +215,74 @@ rectangle may be extended to a $$n × n$$ Latin square.
 def IsLatin (f : α → β → γ) : Prop :=
   (∀ a, Injective (f a)) ∧ ∀ b, Injective fun a ↦ f a b
 
+open Finset in
+/-- A Latin rectangle with fewer rows than symbols admits a further row. -/
+private lemma IsLatin.nextRow [Fintype α] [Fintype β] {f : β → α → α} (hf : IsLatin f)
+    (hlt : card β < card α) :
+    ∃ row : α → α, Injective row ∧ ∀ x, row x ∉ Set.range (fun i ↦ f i x) := by
+  classical
+  let R (x y : α) := y ∉ Set.range (fun i ↦ f i x)
+  -- Each row is a permutation. Inverting it gives the position of a fixed symbol.
+  let e (i : β) := Equiv.ofBijective (f i)
+    ⟨hf.1 i, Finite.surjective_of_injective (hf.1 i)⟩
+  have hinj (y : α) : Injective (fun i ↦ (e i).symm y) := by
+    intro i j h
+    change (e i).symm y = (e j).symm y at h
+    apply hf.2 ((e i).symm y)
+    change e i ((e i).symm y) = e j ((e i).symm y)
+    rw [Equiv.apply_symm_apply, h, Equiv.apply_symm_apply]
+  -- Double count available column-symbol pairs. Both degrees are n - m.
+  apply (Fintype.all_card_le_filter_rel_iff_exists_injective R).mp
+  intro s
+  apply Nat.le_of_mul_le_mul_right _ (Nat.sub_pos_of_lt hlt)
+  apply card_mul_le_card_mul R
+  · intro x hx
+    have h : ({y | ∃ a ∈ s, R a y} : Finset α).bipartiteAbove R x =
+        (univ.image fun i ↦ f i x)ᶜ := by
+      ext y
+      simp only [mem_bipartiteAbove, mem_filter, mem_univ, true_and, mem_compl, mem_image]
+      exact ⟨fun h ↦ h.2, fun h ↦ ⟨⟨x, hx, h⟩, h⟩⟩
+    rw [h, card_compl, card_image_of_injective _ (hf.2 x), card_univ]
+  · intro y _
+    have h : s.bipartiteBelow R y ⊆ (univ.image fun i ↦ (e i).symm y)ᶜ := by
+      intro x hx
+      obtain ⟨_, hxy⟩ := (mem_bipartiteBelow _).mp hx
+      rw [mem_compl, mem_image]
+      rintro ⟨i, _, rfl⟩
+      exact hxy ⟨i, (e i).apply_symm_apply y⟩
+    simpa only [card_compl, card_image_of_injective _ (hinj y), card_univ] using card_le_card h
+
+private lemma completeLatin [Fintype α] (n : ℕ) [Fintype β] (g : β ↪ α) (f : β → α → α)
+    (hf : IsLatin f) (hn : card β + n = card α) :
+    ∃ f', f' ∘ g = f ∧ IsLatin f' := by
+  classical
+  induction n generalizing β with
+  | zero =>
+    let e := Equiv.ofBijective g
+      ((Fintype.bijective_iff_injective_and_card g).2 ⟨g.injective, by simpa using hn⟩)
+    refine ⟨f ∘ e.symm, ?_, fun a ↦ hf.1 _, fun x ↦ (hf.2 x).comp e.symm.injective⟩
+    funext i
+    exact congrArg f (e.symm_apply_apply i)
+  | succ n ih =>
+    have hlt : card β < card α := by lia
+    obtain ⟨row, hrow, hcol⟩ := hf.nextRow hlt
+    obtain ⟨a, ha⟩ : ∃ a, a ∉ Set.range g := by
+      by_contra! h
+      exact hlt.ne (Fintype.card_congr (Equiv.ofBijective g ⟨g.injective, h⟩))
+    have hnew : IsLatin (Option.elim' row f) := by
+      constructor
+      · rintro (_ | i)
+        · exact hrow
+        · exact hf.1 i
+      · exact fun x ↦ Option.injective_iff.mpr ⟨hf.2 x, hcol x⟩
+    obtain ⟨sq, hsq, hLatin⟩ := ih (g.optionElim a ha) _ hnew (by rw [Fintype.card_option]; lia)
+    exact ⟨sq, funext fun i ↦ congrFun hsq (some i), hLatin⟩
+
 lemma q13 [Finite α] (g : β ↪ α) (f : β → α → α) (hf : IsLatin f) :
-    ∃ f', f' ∘ g = f ∧ IsLatin f :=
-  sorry
+    ∃ f', f' ∘ g = f ∧ IsLatin f' := by
+  let _ := Fintype.ofFinite α
+  let _ := Fintype.ofInjective g g.injective
+  exact completeLatin (card α - card β) g f hf (Nat.add_sub_of_le (Fintype.card_le_of_embedding g))
 
 /-!
 ### Question 14
