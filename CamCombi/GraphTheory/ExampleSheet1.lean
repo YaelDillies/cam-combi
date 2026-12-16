@@ -229,22 +229,39 @@ $$G$$ does contain a matching from $$X$$ to $$Y$$. Does this remain true if $$G$
 all degrees of $$X$$ are finite (while degrees in $$Y$$ have no restriction)?
 -/
 
--- This translation looks slightly painful because of the `cardinal`.
 lemma q14_part1 :
     ∃ r : SetRel ℕ ℕ,
       (∀ A : Finset ℕ, (A.card : Cardinal) ≤ #(r.image A)) ∧
-        ∀ f : ℕ → ℕ, Injective f → ∃ n, ¬ n ~[r] f n :=
-  sorry
+        ∀ f : ℕ → ℕ, Injective f → ∃ n, ¬ n ~[r] f n := by
+  -- Every successor is forced to its predecessor, leaving no choice for zero.
+  let r : SetRel ℕ ℕ := {p | p.1 = 0 ∨ p.1 = p.2 + 1}
+  have hall (A : Set ℕ) : #A ≤ #(r.image A) := by
+    by_cases h : 0 ∈ A
+    · -- The neighborhood is all of ℕ.
+      let g : A → r.image A := fun a ↦ ⟨a, 0, h, Or.inl rfl⟩
+      exact Cardinal.mk_le_of_injective (f := g) fun _ _ e ↦ Subtype.ext (Subtype.mk.inj e)
+    · have pred (a : A) : (a : ℕ) = a.val.pred + 1 :=
+        (Nat.succ_pred_eq_of_ne_zero (fun e ↦ h (e ▸ a.property))).symm
+      let g : A → r.image A := fun a ↦ ⟨a.val.pred, a, a.property, Or.inr (pred a)⟩
+      apply Cardinal.mk_le_of_injective (f := g)
+      intro a b e
+      have he : a.val.pred = b.val.pred := Subtype.mk.inj e
+      exact Subtype.ext ((pred a).trans ((congrArg Nat.succ he).trans (pred b).symm))
+  refine ⟨r, fun A ↦ ?_, fun f hf ↦ ⟨f 0 + 1, ?_⟩⟩
+  · simpa only [Finset.coe_sort_coe, Cardinal.mk_fintype, Fintype.card_coe] using hall A
+  · intro h
+    have e : f 0 = f (f 0 + 1) := Nat.succ.inj (h.resolve_left (Nat.succ_ne_zero _))
+    exact Nat.succ_ne_zero _ (hf e.symm)
 
 lemma q14_part2 [DecidableEq β] [Countable α] [Countable β] (r : SetRel α β)
     [∀ a, Fintype (r.image {a})] (hr : ∀ A : Finset α, A.card ≤ card (r.image A)) :
     ∃ f : α → β, Injective f ∧ ∀ a, a ~[r] f a :=
-  sorry
+  (Fintype.all_card_le_rel_image_card_iff_exists_injective r).mp hr
 
 lemma q14_part3 [DecidableEq β] (r : SetRel α β) [∀ a, Fintype (r.image {a})]
     (hr : ∀ A : Finset α, A.card ≤ card (r.image A)) :
     ∃ f : α → β, Injective f ∧ ∀ a, a ~[r] f a :=
-  sorry
+  (Fintype.all_card_le_rel_image_card_iff_exists_injective r).mp hr
 
 /-!
 ### Question 15
