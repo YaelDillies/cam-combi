@@ -29,6 +29,13 @@ The proof of Theorem 1.10, Lecture 3 in the Cambridge lecture notes on combinato
 <https://github.com/YaelDillies/maths-notes/blob/master/combinatorics.pdf>
 
 is basically the same proof, except without using probability theory.
+
+## See also
+
+Mathlib proves the same inequality by a different (local LYM/shadow) argument
+(`Finset.lubell_yamamoto_meshalkin_inequality_sum_inv_choose`),
+and deduces Sperner's theorem from it
+(`IsAntichain.sperner`).
 -/
 
 public section

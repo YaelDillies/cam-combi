@@ -10,7 +10,6 @@ public import CamCombi.GrowthInGroups.Lecture2
 public import CamCombi.GrowthInGroups.Lecture3
 public import CamCombi.GrowthInGroups.Lecture4
 public import CamCombi.Mathlib.Combinatorics.Additive.ApproximateSubgroup
-public import CamCombi.Mathlib.Combinatorics.SetFamily.LYM
 public import CamCombi.Mathlib.Combinatorics.SimpleGraph.Density
 public import CamCombi.PlainCombi.IntersectingFamilies
 public import CamCombi.PlainCombi.LittlewoodOfford
