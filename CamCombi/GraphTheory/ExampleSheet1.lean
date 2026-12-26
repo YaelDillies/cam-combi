@@ -36,10 +36,91 @@ variable {ι α β γ : Type*}
 Show that a graph $$G$$ which contains an odd circuit, contains an odd cycle.
 -/
 
+lemma List.mem_decomp {l : List α} {x : α} (h : x ∈ l) :
+    ∃ p s : List α, l = p ++ [x] ++ s := by
+  induction l with
+  | nil => simp at h
+  | cons a l ih =>
+      rw [List.mem_cons] at h
+      rcases h with rfl | h
+      · exact ⟨[], l, by simp⟩
+      · obtain ⟨p, s, rfl⟩ := ih h
+        exact ⟨a :: p, s, by simp⟩
+
+lemma List.Duplicate.duplicate_decomp {l : List α} {x : α} (h : List.Duplicate x l) :
+    ∃ p m s : List α, l = p ++ [x] ++ m ++ [x] ++ s := by
+  induction h with
+  | cons_mem hx =>
+      obtain ⟨p, s, rfl⟩ := mem_decomp hx
+      exact ⟨[], p, s, by simp⟩
+  | @cons_duplicate y ys h ih =>
+      obtain ⟨p, m, s, rfl⟩ := ih
+      exact ⟨y :: p, m, s, by simp⟩
+
+lemma Walk.isCycle_of_tail_support_nodup_and_le_length {G : SimpleGraph α} {a : α} (w : G.Walk a a)
+    (h : w.tail.support.Nodup) (hl : 3 ≤ w.length) :
+    Walk.IsCycle w := by
+  rw [Walk.isCycle_iff_isPath_tail_and_le_length]
+  exact ⟨Walk.IsPath.mk' h, by lia⟩
+
+lemma Walk.triangle_isCycle {G : SimpleGraph α} {a : α} (w : G.Walk a a) (hw : w.length = 3) :
+    Walk.IsCycle w := by
+  have h : w.tail.support.Nodup := by
+    rcases w with _ | @⟨a, b, a, adj_ab, _ | @⟨b, c, a, adj_bc, _ | @⟨c, a, a, adj_ca, _ | _⟩⟩⟩
+    · contradiction
+    · simp at hw
+    · simp at hw
+    · apply_rw [ne_of_adj] at *
+      simp
+      tauto
+    · simp at hw
+  exact Walk.isCycle_of_tail_support_nodup_and_le_length w h (by lia)
 
 lemma q1 (G : SimpleGraph α) (a : α) (w : G.Walk a a) (hw : Odd w.length) :
-    ∃ (b : _) (p : G.Path b b), Odd (p : G.Walk b b).length :=
-  sorry
+    ∃ (b : _) (p : G.Walk b b), Walk.IsCycle p ∧ Odd p.length := by
+  obtain ⟨n, wl⟩ := hw
+  induction n using Nat.strongRecOn generalizing w a with
+  | ind i ih =>
+    by_cases i_eq_0_or_1 : i ≤ 1
+    · grind [Walk.length_ne_one, Walk.triangle_isCycle]
+    · by_cases hnodup : w.tail.support.Nodup
+      · exact ⟨a, w, Walk.isCycle_of_tail_support_nodup_and_le_length w hnodup (by lia), by lia⟩
+      · suffices ∃ (b : _), ∃ (p : G.Walk b b), Odd p.length ∧ p.length < w.length by
+          obtain ⟨b, p, ⟨j, hj⟩, hlt⟩ := this
+          apply (ih (m := j) (a := b) (w := p) (by lia) hj)
+        obtain ⟨dup, hdup⟩ := (List.exists_duplicate_iff_not_nodup).mpr hnodup
+        obtain ⟨p, m, s, hpms⟩ := List.Duplicate.duplicate_decomp hdup
+        have hapms : w.support = a :: (p ++ [dup] ++ m ++ [dup] ++ s) := by
+          rw [← hpms]
+          simp [Walk.support_tail_of_not_nil w (by lia [Walk.not_nil_iff_lt_length])]
+        let wp := w.take (p.length + 1)
+        let wms := w.drop (p.length + 1)
+        let wm := wms.take (m.length + 1)
+        let ws := wms.drop (m.length + 1)
+        have hwp : wp.support = a :: p ++ [dup] := by
+          simp [wp, Walk.support_take, hapms, List.take_append]
+        have hwms : wms.support = dup :: m ++ [dup] ++ s := by
+          simp [wms, hapms]
+          grind [Walk.length_support]
+        have hwm : wm.support = dup :: m ++ [dup] := by
+          simp [wm, Walk.support_take, hwms, List.take_append]
+        have hws : ws.support = dup :: s := by
+          simp [ws, hwms]
+          grind [Walk.length_support]
+        have dup₁ : (w.getVert (p.length + 1)) = dup := by simp [hwm, ← Walk.head_support wm]
+        have dup₂ : (wms.getVert (m.length + 1)) = dup := by simp [hwm, ← Walk.getLast_support wm]
+        let wm : G.Walk dup dup := wm.copy dup₁ dup₂
+        let wp : G.Walk a dup := wp.copy rfl dup₁
+        let ws : G.Walk dup a := ws.copy dup₂ rfl
+        have hl : (Walk.append wp ws).length + wm.length = w.length := by
+          grind [Walk.length_append, Walk.length_copy, Walk.length_support]
+        have wm_lt_w : wm.length < w.length := by
+          grind [Walk.length_append, Walk.length_copy, Walk.length_support]
+        have wp_append_wm_lt_w : (Walk.append wp ws).length < w.length := by
+          grind [Walk.length_append, Walk.length_copy, Walk.length_support]
+        by_cases hodd : Odd wm.length
+        · exact ⟨dup, wm, by lia, wm_lt_w⟩
+        · exact ⟨a, Walk.append wp ws, by lia, wp_append_wm_lt_w⟩
 
 /-!
 ### Question 2
